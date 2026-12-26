@@ -402,8 +402,8 @@ footer {
   const emailInput = document.getElementById('emailInput');
   const submitBtn = document.getElementById('submitBtn');
 
-  // Keep this absolute so testing from another origin still posts to the live Vercel function.
-  const API_URL = 'https://pv-hotwater.com/api/kajabi-tag';
+  // Staging only: use the preview origin; do not merge this change to main.
+  const API_URL = '/api/kajabi-tag';
   const TAG = 'contractor';
   const REDIRECT_TO = '/calc/contractor.html';
 
