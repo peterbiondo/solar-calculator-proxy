@@ -1,79 +1,22 @@
+// STAGING ONLY: do not merge to main.
 const fetch = require('node-fetch');
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
-  if (req.method !== 'POST') {
-    return res.status(405).json({ ok: false, error: 'Method not allowed' });
-  }
-
+  if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'kajabi-contractor-staging') return res.status(403).json({ ok: false, error: 'Staging only' });
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
+  const { email, tag, turnstileToken } = req.body || {};
+  if (typeof email !== 'string' || !email.trim() || tag !== 'contractor' || !turnstileToken) return res.status(400).json({ ok: false, error: 'Invalid input' });
+  if (!process.env.TURNSTILE_SECRET_KEY || !process.env.ZAPIER_TEST_HOOK_URL) return res.status(503).json({ ok: false, error: 'Staging not configured' });
   try {
-    const { email, tag, turnstileToken } = req.body;
-
-    if (!email || !tag) {
-      return res.status(400).json({ ok: false, error: 'Missing email or tag' });
-    }
-
-    if (!turnstileToken) {
-      return res.status(400).json({ ok: false, error: 'Missing verification token' });
-    }
-
-    var turnstileRes = await fetch(
-      'https://challenges.cloudflare.com/turnstile/v0/siteverify',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          secret: process.env.TURNSTILE_SECRET_KEY,
-          response: turnstileToken,
-        }),
-      }
-    );
-
-    var turnstileData = await turnstileRes.json();
-
-    if (!turnstileData.success) {
-      return res.status(403).json({ ok: false, error: 'Bot detected' });
-    }
-
-    var groupMap = {
-      contractor: process.env.MAILERLITE_GROUP_PVCONTRACTOR,
-      diy: process.env.MAILERLITE_GROUP_DIY,
-      waitlist: process.env.MAILERLITE_GROUP_WAITLIST,
-    };
-
-    var groupId = groupMap[tag];
-    if (!groupId) {
-      return res.status(400).json({ ok: false, error: 'Invalid tag' });
-    }
-
-    var mlRes = await fetch('https://connect.mailerlite.com/api/subscribers', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + process.env.MAILERLITE_API_TOKEN,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        email: email,
-        groups: [groupId],
-      }),
-    });
-
-    if (!mlRes.ok) {
-      var errorBody = await mlRes.text();
-      throw new Error('MailerLite error: ' + errorBody);
-    }
-
+    const verification = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: turnstileToken }) });
+    const result = await verification.json();
+    if (!verification.ok || !result.success || result.hostname !== 'solar-calculator-proxy-git-kajabi-c8fe59-peter-biondos-projects.vercel.app') return res.status(403).json({ ok: false, error: 'Verification failed' });
+    const hookUrl = new URL(process.env.ZAPIER_TEST_HOOK_URL);
+    if (hookUrl.protocol !== 'https:' || hookUrl.hostname !== 'hooks.zapier.com') return res.status(503).json({ ok: false, error: 'Invalid test hook' });
+    const hook = await fetch(hookUrl.toString(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), tag }), redirect: 'error' });
+    if (!hook.ok) return res.status(502).json({ ok: false, error: 'Test hook failed' });
     return res.status(200).json({ ok: true });
   } catch (err) {
-    console.error('Subscribe error:', err);
-    return res.status(500).json({ ok: false, error: 'Server error' });
+    return res.status(500).json({ ok: false, error: 'Staging error' });
   }
 };
