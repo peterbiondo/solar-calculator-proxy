@@ -452,11 +452,7 @@
                 </div>
             </div>
 
-            <!-- Success Message -->
-            <div class="success-message" id="successMessage">
-                <p class="success-text">✓ You're on the waitlist!</p>
-            </div>
-
+            
             <!-- Footer -->
             <div class="footer">
                 <p class="privacy-note">
@@ -478,130 +474,57 @@
             privacyNote: "We respect your privacy. Unsubscribe anytime."
         };
 
-        /* ═══════════════════════════════════════════════════════════════ */
-        /* KAJABI CONFIGURATION - Replace with your actual form URL */
-        /* ═══════════════════════════════════════════════════════════════ */
         const KAJABI_FORM_URL = '/api/kajabi-tag';
-        // Example: 'https://yoursite.kajabi.com/forms/abc123/submit'
-
-        /* ═══════════════════════════════════════════════════════════════ */
-        /* GET EMAIL FROM URL PARAMETERS */
-        /* ═══════════════════════════════════════════════════════════════ */
-        function getEmailFromURL() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const email = localStorage.getItem('user_email');
-            
-            if (!email) {
-                console.warn('⚠️ No email found in URL parameters');
-                return null;
-            }
-            
-            console.log('✅ Email loaded from URL:', email);
-            return email;
-        }
-
-        /* ═══════════════════════════════════════════════════════════════ */
-        /* SUBMIT TO KAJABI FORM */
-        /* ═══════════════════════════════════════════════════════════════ */
-          async function submitToKajabi(email, turnstileToken) {
-            console.log('📤 Submitting to Kajabi...', { email, tags: ['waitlist'] });
-
-            // Check if Kajabi URL is configured
-            if (KAJABI_FORM_URL === 'YOUR_KAJABI_FORM_URL_HERE') {
-                console.log('⏸️ Kajabi URL not configured yet - showing demo mode');
-                console.log('✅ [DEMO MODE] Would submit:', { email, tags: ['waitlist'] });
-                return { success: true, demo: true };
-            }
-
-            try {
-                const response = await fetch(KAJABI_FORM_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        email: email,
-                        tag: 'waitlist',
-                        turnstileToken: turnstileToken
-                    })
-                });
-
-                if (response.ok) {
-                    console.log('✅ Successfully submitted to Kajabi');
-                    return { success: true };
-                } else {
-                    console.error('❌ Kajabi submission failed:', response.status);
-                    return { success: false, error: response.status };
-                }
-            } catch (error) {
-                console.error('❌ Error submitting to Kajabi:', error);
-                return { success: false, error: error.message };
-            }
-        }
-
-                /* ═══════════════════════════════════════════════════════════════ */
-        /* INITIALIZE PAGE */
-        /* ═══════════════════════════════════════════════════════════════ */
-        document.addEventListener('DOMContentLoaded', function () {
-            console.log('🚀 Waitlist page loaded');
-
-            /* Get email from URL */
-            const userEmail = getEmailFromURL();
-
-            /* DOM elements */
-            const waitlistCheckbox = document.getElementById('waitlistCheckbox');
-            const accordion = document.getElementById('accordion');
-            const successMessage = document.getElementById('successMessage');
-
-            /* ─────────────────────────────────────────────────────────── */
-            /* WAITLIST CHECKBOX HANDLER */
-            /* ─────────────────────────────────────────────────────────── */
-            waitlistCheckbox.addEventListener('change', async function () {
-                if (!this.checked) {
-                    accordion.classList.remove('open');
-                    successMessage.classList.remove('show');
-                    return;
-                }
-
-                console.log('✅ Waitlist checkbox checked');
-
-                /* Open accordion immediately */
-                accordion.classList.add('open');
-
-                /* No email — still show confirmation visually */
-                if (!userEmail) {
-                    console.warn('⚠️ No email found — skipping submission');
-                    successMessage.classList.add('show');
-                    return;
-                }
-
-                /* Submit to Kajabi */
-                const turnstileToken = document.querySelector('[name="cf-turnstile-response"]')?.value;
-                if (!turnstileToken) {
-                    alert('Please complete the verification checkbox.');
-                    this.checked = false;
-                    accordion.classList.remove('open');
-                    return;
-                }
-
-                const result = await submitToKajabi(userEmail, turnstileToken);
-
-                if (result.success) {
-                    successMessage.classList.add('show');
-                    waitlistCheckbox.disabled = true;
-                    console.log('✅ Waitlist confirmed');
-                } else {
-                    console.error('❌ Waitlist submission failed');
-                }
-            });
-
-            /* ─────────────────────────────────────────────────────────── */
-            /* READY STATE LOG */
-            /* ─────────────────────────────────────────────────────────── */
-            console.log('✅ Page ready');
-            console.log('📧 User email:', userEmail || 'Not provided');
-            console.log('🔗 Kajabi URL:', KAJABI_FORM_URL);
-        });
-    </script>
+document.addEventListener('DOMContentLoaded', () => {
+  const checkbox = document.getElementById('waitlistCheckbox');
+  const accordion = document.getElementById('accordion');
+  const successMessage = document.getElementById('successMessage');
+  checkbox.addEventListener('change', async function () {
+    if (!this.checked) {
+      accordion.classList.remove('open');
+      successMessage.classList.remove('show');
+      return;
+    }
+    let email = '';
+    try { email = (localStorage.getItem('user_email') || '').trim(); } catch (error) {}
+    if (!email) {
+      this.checked = false;
+      alert('Please return to signup and enter your email before joining the waitlist.');
+      return;
+    }
+    const token = document.querySelector('[name="cf-turnstile-response"]')?.value;
+    if (!token) {
+      this.checked = false;
+      alert('Please complete the verification checkbox.');
+      return;
+    }
+    this.disabled = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(KAJABI_FORM_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, tag: 'waitlist-diy', turnstileToken: token }),
+        signal: controller.signal
+      });
+      const data = await response.json();
+      if (!response.ok || data.ok !== true || data.accepted !== true) throw new Error('Not accepted');
+      successMessage.querySelector('.success-text').textContent = 'Request received.';
+      accordion.classList.add('open');
+      successMessage.classList.add('show');
+    } catch (error) {
+      this.checked = false;
+      this.disabled = false;
+      accordion.classList.remove('open');
+      successMessage.classList.remove('show');
+      if (window.turnstile) window.turnstile.reset();
+      alert('We could not confirm your request. Please try again.');
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+});
+</script>
 </body>
 </html>
