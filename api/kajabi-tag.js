@@ -3,7 +3,7 @@ const fetch = require('node-fetch');
 
 async function timedFetch(url, options) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 5000);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } finally {
