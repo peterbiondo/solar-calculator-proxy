@@ -252,9 +252,7 @@
         }
 
         function redirectToWaitlist() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const userEmail = urlParams.get('email') || 'unknown@example.com';
-            window.location.href = '/waitlist/diy.html?email=' + encodeURIComponent(userEmail) + '&avatar=diy';
+            window.location.href = '/waitlist/diy.html';
         }
 
         let conversationStep = 0;

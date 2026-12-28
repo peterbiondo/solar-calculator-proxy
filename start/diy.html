@@ -422,7 +422,7 @@ footer {
   const emailInput = document.getElementById('emailInput');
   const submitBtn = document.getElementById('submitBtn');
 
-  const API_URL = 'https://pv-hotwater.com/api/kajabi-tag';
+  const API_URL = '/api/kajabi-tag'; // Same-origin relay; review environment and widget before go-live.
   const TAG = 'diy';
   const REDIRECT_TO = '/calc/diy.html';
 
@@ -445,11 +445,12 @@ footer {
     if (optinSection) optinSection.appendChild(btn);
   }
 
-  // ✅ Only show Welcome Back when Kajabi sync is confirmed AND avatar matches DIY
+  // Show Welcome Back only for the matching role and a stored email.
   if (
     localStorage.getItem('opted_in') === 'true' &&
     localStorage.getItem('kajabi_synced') === 'true' &&
-    localStorage.getItem('selected_avatar') === TAG
+    localStorage.getItem('selected_avatar') === TAG &&
+      !!localStorage.getItem('user_email')
   ) {
     showWelcomeBack();
   }
@@ -482,7 +483,7 @@ footer {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, tag: TAG, turnstileToken: turnstileToken }),
         cache: 'no-store',
-        keepalive: true
+        signal: AbortSignal.timeout(15000)
       });
 
       const data = await resp.json().catch(() => ({}));
@@ -490,6 +491,7 @@ footer {
         throw new Error(data.error || `HTTP ${resp.status}`);
       }
 
+      // Existing flags record relay acceptance, not Kajabi delivery.
       localStorage.setItem('opted_in', 'true');
       localStorage.setItem('selected_avatar', TAG);
       localStorage.setItem('user_email', email);
@@ -498,7 +500,8 @@ footer {
       window.location.assign(REDIRECT_TO);
     } catch (err) {
       console.error('Kajabi opt-in failed:', err);
-      alert('Please double-check your email and try again.');
+      alert("We couldn't confirm your request. Please complete verification again and retry.");
+      try { if (window.turnstile) window.turnstile.reset(); } catch (_) {}
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = originalText || 'Submit';

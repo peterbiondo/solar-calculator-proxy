@@ -347,16 +347,16 @@
         let selectedAvatar = null;
 
         // You locked this in:
-        const CONTRACTOR_BOT_URL = "https://pv-hotwater.com/calc/contractor.html";
-        const DIY_BOT_URL = "https://pv-hotwater.com/calc/diy.html";
+        const CONTRACTOR_BOT_URL = "/calc/contractor.html";
+        const DIY_BOT_URL = "/calc/diy.html";
 
-        // Kajabi endpoint (absolute to avoid origin issues)
-        const KAJABI_API_URL = "https://pv-hotwater.com/api/kajabi-tag";
+        // Same-origin relay; review environment and widget before go-live
+        const KAJABI_API_URL = "/api/kajabi-tag";
 
         // OPTIONAL: if someone already opted in, skip this page entirely
         // NOTE: only skip if we have a saved avatar too
         if (localStorage.getItem("opted_in") === "true" &&
-          localStorage.getItem("kajabi_synced") === "true"
+          localStorage.getItem("kajabi_synced") === "true" && localStorage.getItem("selected_avatar") === localStorage.getItem("avatar") && !!localStorage.getItem("user_email")
         ) {
           const savedAvatar = localStorage.getItem("avatar");
 
@@ -418,7 +418,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: email, tag: selectedAvatar, turnstileToken: turnstileToken }),
                     cache: 'no-store',
-                    keepalive: true
+                    signal: AbortSignal.timeout(15000)
                 });
 
                 const data = await resp.json().catch(() => ({}));
@@ -426,7 +426,7 @@
                     throw new Error(data.error || `HTTP ${resp.status}`);
                 }
 
-                // Persist state ONLY after Kajabi success
+                // Existing flags record relay acceptance, not Kajabi delivery.
                 localStorage.setItem("avatar", selectedAvatar);
                 localStorage.setItem("selected_avatar", selectedAvatar);
                 localStorage.setItem("opted_in", "true");
@@ -437,9 +437,7 @@
                 // This prevents back button from returning to a grayed-out opt-in page
                 if (selectedAvatar === "contractor") {
                     window.location.replace(
-                        CONTRACTOR_BOT_URL +
-                        "?email=" + encodeURIComponent(email) +
-                        "&avatar=contractor"
+                        CONTRACTOR_BOT_URL
                     );
                     return;
                 }
@@ -447,9 +445,7 @@
                 // ✅ CHANGED: Use .replace() instead of .href to remove opt-in page from history
                 if (selectedAvatar === "diy") {
                     window.location.replace(
-                        DIY_BOT_URL +
-                        "?email=" + encodeURIComponent(email) +
-                        "&avatar=diy"
+                        DIY_BOT_URL
                     );
                     return;
                 }
@@ -458,7 +454,8 @@
                 throw new Error("Please select PV Contractor or DIY Homeowner.");
             } catch (err) {
                 console.error('Kajabi opt-in failed:', err);
-                showError('Could not save your email right now. Please try again.');
+                showError("We couldn't confirm your request. Please complete verification again and retry.");
+                try { if (window.turnstile) window.turnstile.reset(); } catch (_) {}
                 submitBtn.disabled = false;
                 submitBtn.textContent = originalText;
             }

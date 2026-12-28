@@ -402,8 +402,8 @@ footer {
   const emailInput = document.getElementById('emailInput');
   const submitBtn = document.getElementById('submitBtn');
 
-  // Keep this absolute so testing from another origin still posts to the live Vercel function.
-  const API_URL = 'https://pv-hotwater.com/api/kajabi-tag';
+  // Same-origin relay; review environment and widget before go-live.
+  const API_URL = '/api/kajabi-tag';
   const TAG = 'contractor';
   const REDIRECT_TO = '/calc/contractor.html';
 
@@ -434,7 +434,9 @@ footer {
   // Show Welcome Back UI if they've opted in already
   if (
   localStorage.getItem('opted_in') === 'true' &&
-  localStorage.getItem('kajabi_synced') === 'true'
+  localStorage.getItem('kajabi_synced') === 'true' &&
+    localStorage.getItem('selected_avatar') === TAG &&
+    !!localStorage.getItem('user_email')
 ) {
   showWelcomeBack();
 }
@@ -466,7 +468,7 @@ footer {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, tag: TAG, turnstileToken: turnstileToken }),
         cache: 'no-store',
-        keepalive: true
+        signal: AbortSignal.timeout(15000)
       });
 
       const raw = await resp.text();
@@ -482,7 +484,7 @@ if (!resp.ok || data.ok !== true) {
   throw new Error(data.error || `HTTP ${resp.status}`);
 }
 
-      // Only store "opted_in" after a confirmed success
+      // Existing flags record relay acceptance, not Kajabi delivery.
       localStorage.setItem('opted_in', 'true');
       localStorage.setItem('selected_avatar', TAG);
       localStorage.setItem('user_email', email);
@@ -491,7 +493,8 @@ if (!resp.ok || data.ok !== true) {
       window.location.assign(REDIRECT_TO);
     } catch (err) {
       console.error('Kajabi opt-in failed:', err);
-      alert('Please double-check your email and try again.');
+      alert("We couldn't confirm your request. Please complete verification again and retry.");
+      try { if (window.turnstile) window.turnstile.reset(); } catch (_) {}
       
       if (submitBtn) {
         submitBtn.disabled = false;

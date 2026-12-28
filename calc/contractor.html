@@ -259,9 +259,7 @@
         const WEBHOOK_URL = 'https://solar-calculator-proxy.vercel.app/api/webhook-proxy';
 
         function redirectToWaitlist() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const userEmail = urlParams.get('email') || 'unknown@example.com';
-            window.location.href = `/waitlist/contractor.html?email=${encodeURIComponent(userEmail)}&avatar=contractor`;
+            window.location.href = '/waitlist/contractor.html';
         }
 
         /* ===================================
